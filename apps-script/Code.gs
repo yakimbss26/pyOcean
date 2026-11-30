@@ -16,7 +16,6 @@ function setup() {
   const sh = ss.getSheetByName(SHEET_NAME) || ss.insertSheet(SHEET_NAME);
   sh.getRange(1, 1, 1, HEAD.length).setValues([HEAD]).setFontWeight('bold').setBackground('#DDF0F1');
   sh.setFrozenRows(1);
-  sh.getRange(2, COL['게시'], sh.getMaxRows() - 1, 1).insertCheckboxes();
   sh.setColumnWidth(COL['작품 설명'], 320);
   sh.hideColumns(COL['id'], 2);
   getFolder_();
@@ -108,9 +107,19 @@ function submit_(d) {
 
   const id = Utilities.getUuid().slice(0, 8);
   const sh = getSheet_();
-  sh.appendRow([new Date(), student, title, oneLine, parts, url, imageUrl, desc, false, 0, id, fileId]);
-  sh.getRange(sh.getLastRow(), COL['게시']).insertCheckboxes();
+  const row = nextRow_(sh);
+  sh.getRange(row, 1, 1, HEAD.length).setValues([[new Date(), student, title, oneLine, parts, url, imageUrl, desc, false, 0, id, fileId]]);
+  sh.getRange(row, COL['게시']).insertCheckboxes();
   return json_({ ok: true, id: id });
+}
+
+/** 학번 이름이 적힌 마지막 줄 바로 아래 (빈 체크박스만 있는 줄은 빈 줄로 본다) */
+function nextRow_(sh) {
+  const n = Math.max(sh.getLastRow() - 1, 0);
+  if (n === 0) return 2;
+  const vals = sh.getRange(2, COL['학번 이름'], n, 1).getValues();
+  for (let i = vals.length - 1; i >= 0; i--) if (String(vals[i][0]).trim()) return i + 3;
+  return 2;
 }
 
 function like_(d) {
