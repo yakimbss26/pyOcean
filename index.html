@@ -445,7 +445,7 @@ img{max-width:100%}
           <li>이 페이지 위쪽 <a href="#submit">작품 내기</a> 탭을 열어요. 로그인은 필요 없어요.</li>
           <li>학번 이름, 작품 이름, 센서를 채우고 <b>작품 주소</b> 칸에 주소를 붙여넣어요.</li>
           <li>작동 화면 사진을 고르고 설명을 쓴 뒤 <kbd class="go">작품 내기</kbd>를 눌러요.</li>
-          <li>선생님이 확인하면 갤러리에 올라가요.</li>
+          <li>내자마자 갤러리에 올라가요. 갤러리 탭에서 내 작품 카드를 확인해 봐요.</li>
         </ol>
         <a class="btn primary" href="#submit">작품 내러 가기 →</a>
       </section>
@@ -505,7 +505,7 @@ img{max-width:100%}
   <div class="wrap submit">
     <div class="eyebrow">pyOCEAN 작품 갤러리</div>
     <h1>작품 내기</h1>
-    <p style="color:var(--text);margin:12px 0 24px;max-width:58ch">로그인 없이 누구나 낼 수 있어요. 양식을 채워 내면 선생님이 확인한 뒤 갤러리에 올려 줘요. 작품은 여러 개 내도 돼요.</p>
+    <p style="color:var(--text);margin:12px 0 24px;max-width:58ch">로그인 없이 누구나 낼 수 있어요. 양식을 채워 내면 바로 갤러리에 올라가요. 작품은 여러 개 내도 돼요.</p>
     <div class="notice" id="api-note" hidden>지금은 작품 접수 준비 중이에요. 잠시 뒤에 다시 와 주세요.</div>
     <form id="form" novalidate>
       <div class="row2">
@@ -731,7 +731,7 @@ $("#form").addEventListener("submit",async e=>{
     if(!res.ok)throw new Error(res.error||"");
     lsSet("pyo-student",d.student);
     $("#form").reset();$("#f-student").value=d.student;picked=null;$("#f-prev").innerHTML="";extraParts.clear();renderParts([]);
-    msg("접수 완료! 선생님이 확인하면 갤러리에 올라가요. 🌊","ok");
+    msg("갤러리에 올라갔어요! 🌊 갤러리 탭에서 확인해 보세요.","ok");boot();
   }catch(err){
     msg(err&&err.message&&err.message!=="img"?err.message:"보내지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.","err");
   }

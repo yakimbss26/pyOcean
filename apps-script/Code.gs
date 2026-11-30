@@ -1,12 +1,13 @@
 /**
  * pyOCEAN 작품 접수 서버 (Google Apps Script)
  * - 학생: 갤러리 사이트의 "작품 내기" 양식으로 로그인 없이 제출
- * - 선생님: 이 구글 시트의 "게시" 칸에 체크하면 갤러리에 나타남
+ * - 내자마자 갤러리에 바로 나타남
+ * - 선생님: 내리고 싶은 작품은 이 구글 시트의 "숨김" 칸에 체크
  * 설치 방법은 apps-script/README.md 참고
  */
 const SHEET_NAME = '작품';
 const FOLDER_NAME = 'pyOCEAN 작품 사진';
-const HEAD = ['접수 시각', '학번 이름', '작품 이름', '한 줄 소개', '센서·부품', '작품 주소', '사진 주소', '작품 설명', '게시', '좋아요', 'id', '사진 파일 ID'];
+const HEAD = ['접수 시각', '학번 이름', '작품 이름', '한 줄 소개', '센서·부품', '작품 주소', '사진 주소', '작품 설명', '숨김', '좋아요', 'id', '사진 파일 ID'];
 const COL = Object.fromEntries(HEAD.map((h, i) => [h, i + 1]));
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 
@@ -46,11 +47,13 @@ function clean_(v, max) {
   return String(v == null ? '' : v).replace(/\s+/g, ' ').trim().slice(0, max);
 }
 
-/** 게시된 작품 목록 */
+/** 갤러리에 보일 작품 목록 (숨김 체크된 작품은 뺀다) */
 function doGet(e) {
   const sh = getSheet_();
+  const h = sh.getRange(1, COL['숨김']);
+  if (h.getValue() !== '숨김') h.setValue('숨김'); // 예전 시트의 "게시" 머리글을 바꾼다
   const rows = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, HEAD.length).getValues() : [];
-  const works = rows.filter(r => r[COL['게시'] - 1] === true && r[COL['id'] - 1]).map(r => ({
+  const works = rows.filter(r => r[COL['숨김'] - 1] !== true && r[COL['id'] - 1]).map(r => ({
     id: String(r[COL['id'] - 1]),
     student: r[COL['학번 이름'] - 1],
     title: r[COL['작품 이름'] - 1],
@@ -109,7 +112,7 @@ function submit_(d) {
   const sh = getSheet_();
   const row = nextRow_(sh);
   sh.getRange(row, 1, 1, HEAD.length).setValues([[new Date(), student, title, oneLine, parts, url, imageUrl, desc, false, 0, id, fileId]]);
-  sh.getRange(row, COL['게시']).insertCheckboxes();
+  sh.getRange(row, COL['숨김']).insertCheckboxes();
   return json_({ ok: true, id: id });
 }
 
