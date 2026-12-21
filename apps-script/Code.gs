@@ -52,7 +52,15 @@ function clean_(v, max) {
 function doGet(e) {
   const sh = getSheet_();
   const h = sh.getRange(1, COL['숨김']);
-  if (h.getValue() !== '숨김') h.setValue('숨김'); // 예전 시트의 "게시" 머리글을 바꾼다
+  if (h.getValue() === '게시') {
+    // 예전 승인 방식(게시 체크) 시트: 게시된 작품은 보이고, 게시 안 된 작품은 숨김으로 바꾼다
+    const n = sh.getLastRow() - 1;
+    if (n > 0) {
+      const g = sh.getRange(2, COL['숨김'], n, 1);
+      g.setValues(g.getValues().map(r => [r[0] !== true]));
+    }
+    h.setValue('숨김');
+  } else if (h.getValue() !== '숨김') h.setValue('숨김');
   const hv = sh.getRange(1, COL['영상 주소'], 1, 2);
   if (hv.getValues()[0][0] !== '영상 주소') hv.setValues([['영상 주소', '영상 파일 ID']]); // 예전 시트에 영상 칸 추가
   const rows = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, HEAD.length).getValues() : [];
