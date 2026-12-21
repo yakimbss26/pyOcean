@@ -7,9 +7,10 @@
  */
 const SHEET_NAME = '작품';
 const FOLDER_NAME = 'pyOCEAN 작품 사진';
-const HEAD = ['접수 시각', '학번 이름', '작품 이름', '한 줄 소개', '센서·부품', '작품 주소', '사진 주소', '작품 설명', '숨김', '좋아요', 'id', '사진 파일 ID'];
+const HEAD = ['접수 시각', '학번 이름', '작품 이름', '한 줄 소개', '센서·부품', '작품 주소', '사진 주소', '작품 설명', '숨김', '좋아요', 'id', '사진 파일 ID', '영상 주소', '영상 파일 ID'];
 const COL = Object.fromEntries(HEAD.map((h, i) => [h, i + 1]));
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
+const MAX_VIDEO_BYTES = 20 * 1024 * 1024;
 
 /** 처음 한 번 실행: 시트 머리줄, 체크박스, 사진 폴더를 만든다 */
 function setup() {
@@ -52,6 +53,8 @@ function doGet(e) {
   const sh = getSheet_();
   const h = sh.getRange(1, COL['숨김']);
   if (h.getValue() !== '숨김') h.setValue('숨김'); // 예전 시트의 "게시" 머리글을 바꾼다
+  const hv = sh.getRange(1, COL['영상 주소'], 1, 2);
+  if (hv.getValues()[0][0] !== '영상 주소') hv.setValues([['영상 주소', '영상 파일 ID']]); // 예전 시트에 영상 칸 추가
   const rows = sh.getLastRow() > 1 ? sh.getRange(2, 1, sh.getLastRow() - 1, HEAD.length).getValues() : [];
   const works = rows.filter(r => r[COL['숨김'] - 1] !== true && r[COL['id'] - 1]).map(r => ({
     id: String(r[COL['id'] - 1]),
@@ -61,6 +64,7 @@ function doGet(e) {
     parts: String(r[COL['센서·부품'] - 1] || '').split(',').map(s => s.trim()).filter(Boolean),
     url: /^https:\/\//.test(r[COL['작품 주소'] - 1]) ? r[COL['작품 주소'] - 1] : '',
     image: r[COL['사진 주소'] - 1] || '',
+    video: /^https:\/\//.test(r[COL['영상 주소'] - 1]) ? r[COL['영상 주소'] - 1] : '',
     desc: r[COL['작품 설명'] - 1],
     likes: Number(r[COL['좋아요'] - 1]) || 0,
     date: Utilities.formatDate(new Date(r[COL['접수 시각'] - 1]), 'Asia/Seoul', 'yyyy-MM-dd'),
@@ -78,6 +82,7 @@ function doPost(e) {
   try {
     if (data.action === 'like') return like_(data);
     if (data.action === 'submit') return submit_(data);
+    if (data.action === 'addVideo') return addVideo_(data);
     return json_({ ok: false, error: '알 수 없는 요청이에요.' });
   } finally {
     lock.releaseLock();
@@ -107,13 +112,55 @@ function submit_(d) {
     imageUrl = 'https://drive.google.com/thumbnail?id=' + fileId + '&sz=w1600';
   }
   if (!imageUrl) return json_({ ok: false, error: '작동 화면 사진을 올려 주세요.' });
+  const v = saveVideo_(d, student);
+  if (v.error) return json_({ ok: false, error: v.error });
 
   const id = Utilities.getUuid().slice(0, 8);
   const sh = getSheet_();
   const row = nextRow_(sh);
-  sh.getRange(row, 1, 1, HEAD.length).setValues([[new Date(), student, title, oneLine, parts, url, imageUrl, desc, false, 0, id, fileId]]);
+  sh.getRange(row, 1, 1, HEAD.length).setValues([[new Date(), student, title, oneLine, parts, url, imageUrl, desc, false, 0, id, fileId, v.url, v.fileId]]);
   sh.getRange(row, COL['숨김']).insertCheckboxes();
   return json_({ ok: true, id: id });
+}
+
+/** 영상 파일(드라이브에 저장) 또는 영상 링크(유튜브 등) */
+function saveVideo_(d, student) {
+  if (d.video && d.video.data) {
+    const type = String(d.video.type || '');
+    if (!/^video\/(mp4|webm|quicktime)$/.test(type)) return { error: '영상은 MP4, MOV, WEBM 파일로 올려 주세요.' };
+    const bytes = Utilities.base64Decode(d.video.data);
+    if (bytes.length > MAX_VIDEO_BYTES) return { error: '영상이 너무 커요. 20MB 이하로 올리거나 유튜브 링크를 넣어 주세요.' };
+    const ext = type === 'video/webm' ? '.webm' : type === 'video/quicktime' ? '.mov' : '.mp4';
+    const file = getFolder_().createFile(Utilities.newBlob(bytes, type, student.replace(/\s/g, '_') + '_' + Date.now() + ext));
+    file.setSharing(DriveApp.Access.ANYONE_WITH_LINK, DriveApp.Permission.VIEW);
+    return { url: 'https://drive.google.com/file/d/' + file.getId() + '/preview', fileId: file.getId() };
+  }
+  const link = String(d.videoUrl || '').trim();
+  if (link) {
+    if (!/^https:\/\/\S+$/.test(link)) return { error: '영상 링크는 https:// 로 시작해야 해요.' };
+    return { url: link.slice(0, 300), fileId: '' };
+  }
+  return { url: '', fileId: '' };
+}
+
+/** 이미 낸 작품에 영상 붙이기 (같은 학번 이름일 때만) */
+function addVideo_(d) {
+  const id = String(d.id || '');
+  const student = clean_(d.student, 20).replace(/^(\d{4})(?=\S)/, '$1 ');
+  const sh = getSheet_();
+  const n = sh.getLastRow() - 1;
+  if (n < 1) return json_({ ok: false, error: '작품을 찾지 못했어요.' });
+  const rows = sh.getRange(2, 1, n, HEAD.length).getValues();
+  for (let i = 0; i < rows.length; i++) {
+    if (String(rows[i][COL['id'] - 1]) !== id) continue;
+    if (String(rows[i][COL['학번 이름'] - 1]).replace(/\s+/g, ' ').trim() !== student) return json_({ ok: false, error: '작품을 낸 학번 이름과 같아야 영상을 붙일 수 있어요.' });
+    const v = saveVideo_(d, student);
+    if (v.error) return json_({ ok: false, error: v.error });
+    if (!v.url) return json_({ ok: false, error: '영상 파일이나 링크를 넣어 주세요.' });
+    sh.getRange(i + 2, COL['영상 주소'], 1, 2).setValues([[v.url, v.fileId]]);
+    return json_({ ok: true, video: v.url });
+  }
+  return json_({ ok: false, error: '작품을 찾지 못했어요.' });
 }
 
 /** 학번 이름이 적힌 마지막 줄 바로 아래 (빈 체크박스만 있는 줄은 빈 줄로 본다) */

@@ -262,6 +262,19 @@ img{max-width:100%}
 .ways .way h3{font-family:var(--display);font-weight:400;font-size:20px;margin:0 0 6px;color:var(--ink)}
 .ways .way p{margin:0 0 12px}
 @media (max-width:767px){.ways{grid-template-columns:1fr}}
+.thumb .play{position:absolute;right:10px;bottom:10px;appearance:none;border:0;border-radius:999px;background:var(--accent);color:var(--accent-ink);font:inherit;font-size:14px;padding:6px 14px;cursor:pointer;box-shadow:0 2px 0 var(--accent-deep)}
+.thumb .play:hover{background:var(--accent-hover)}
+.vprev video{width:100%;height:100%;object-fit:cover}
+.field input[type=url]+.hint{margin-top:2px}
+.vbox{margin-top:28px}
+.vbox h2{font-family:var(--display);font-weight:400;font-size:24px;color:var(--ink);margin:0}
+.field select{width:100%;padding:10px 14px;border-radius:14px;border:1.5px solid var(--line2);background:var(--bg);color:var(--ink);font:inherit}
+dialog#player{border:0;border-radius:22px;padding:0;width:min(900px,calc(100vw - 32px));background:var(--surface);color:var(--ink);box-shadow:var(--shadow)}
+dialog#player::backdrop{background:rgba(15,36,51,.6)}
+.player-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px}
+.player-head b{font-family:var(--display);font-weight:400;font-size:19px}
+.player-body{aspect-ratio:16/9;background:#000}
+.player-body iframe,.player-body video{width:100%;height:100%;border:0;display:block}
 </style>
 </head>
 <body>
@@ -539,6 +552,17 @@ img{max-width:100%}
           </div>
         </div>
       </div>
+<div class="field">
+        <label for="f-video">작동 영상</label>
+        <div class="drop">
+          <div class="prev vprev" id="f-vprev"></div>
+          <div style="display:grid;gap:4px;min-width:0">
+            <input id="f-video" type="file" accept="video/mp4,video/quicktime,video/webm">
+            <span class="hint">MP4·MOV 파일 20MB 이하(1분 안쪽). 더 길거나 크면 유튜브에 올리고 아래에 링크를 넣어 주세요.</span>
+          </div>
+        </div>
+        <input id="f-vurl" type="url" placeholder="또는 영상 링크: https://youtu.be/...">
+      </div>
       <div class="field">
         <label for="f-url">작품 주소</label>
         <input id="f-url" type="url" placeholder="https://아이디.github.io/저장소이름/">
@@ -554,8 +578,43 @@ img{max-width:100%}
         <span class="msg" id="f-msg" role="status"></span>
       </div>
     </form>
+
+    <form id="vform" class="vbox" novalidate>
+      <h2>이미 낸 작품에 영상 붙이기</h2>
+      <p class="hint">작품을 낼 때 적은 학번 이름을 그대로 적으면 내 작품 목록이 나와요.</p>
+      <div class="row2">
+        <div class="field">
+          <label for="v-student">학번 이름<span class="req">*</span></label>
+          <input id="v-student" type="text" maxlength="20" placeholder="예: 1106 김건후" autocomplete="off">
+        </div>
+        <div class="field">
+          <label for="v-work">내 작품<span class="req">*</span></label>
+          <select id="v-work"><option value="">학번 이름을 먼저 적어 주세요</option></select>
+        </div>
+      </div>
+      <div class="field">
+        <label for="v-video">작동 영상</label>
+        <div class="drop">
+          <div class="prev vprev" id="v-vprev"></div>
+          <div style="display:grid;gap:4px;min-width:0">
+            <input id="v-video" type="file" accept="video/mp4,video/quicktime,video/webm">
+            <span class="hint">MP4·MOV 파일 20MB 이하(1분 안쪽). 더 길거나 크면 유튜브에 올리고 아래에 링크를 넣어 주세요.</span>
+          </div>
+        </div>
+        <input id="v-vurl" type="url" placeholder="또는 영상 링크: https://youtu.be/...">
+      </div>
+      <div class="formfoot">
+        <button class="btn primary" type="submit" id="v-submit">영상 붙이기</button>
+        <span class="msg" id="v-msg" role="status"></span>
+      </div>
+    </form>
   </div>
 </main>
+
+<dialog id="player" aria-label="작품 영상">
+  <div class="player-head"><b id="player-title"></b><button class="btn" type="button" id="player-close">닫기 ✕</button></div>
+  <div class="player-body" id="player-body"></div>
+</dialog>
 
 <footer><div class="wrap"><svg class="bui" aria-hidden="true"><use href="#bui"/></svg><span>2026학년도 부산과학고등학교 해양생태탐구 동아리(파이오션) · ESP32 활용 특강 · 지도교사 김영아</span></div></footer>
 
@@ -615,9 +674,27 @@ function renderFilters(){
 }
 $("#filters").addEventListener("click",e=>{const b=e.target.closest("[data-f]");if(!b)return;state.filter=b.dataset.f;lsSet("pyo-filter",state.filter);renderFilters();renderGrid()});
 $("#filters").addEventListener("input",e=>{if(e.target.id!=="q")return;state.q=e.target.value;renderGrid()});
+function ytId(u){const m=String(u||"").match(/(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([\w-]{11})/);return m?m[1]:""}
+function embedOf(u){
+  if(!safeUrl(u))return "";
+  const y=ytId(u);if(y)return "https://www.youtube.com/embed/"+y+"?autoplay=1&rel=0";
+  const g=String(u).match(/drive\.google\.com\/file\/d\/([\w-]+)/);if(g)return "https://drive.google.com/file/d/"+g[1]+"/preview";
+  return "";
+}
+function openVideo(w){
+  const src=embedOf(w.video);
+  if(!src){window.open(w.video,"_blank","noopener");return}
+  $("#player-title").textContent=w.title||"작품 영상";
+  $("#player-body").innerHTML=`<iframe src="${esc(src)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="${esc(w.title)} 영상"></iframe>`;
+  const d=$("#player");if(d.showModal)d.showModal();else d.setAttribute("open","");
+}
+function closeVideo(){$("#player-body").innerHTML="";const d=$("#player");if(d.close)d.close();else d.removeAttribute("open")}
+$("#player-close").addEventListener("click",closeVideo);
+$("#player").addEventListener("close",()=>{$("#player-body").innerHTML=""});
+$("#player").addEventListener("click",e=>{if(e.target.id==="player")closeVideo()});
 function mediaHtml(w){
   const t=(w.parts||[]).map(x=>TOPIC[x]).find(Boolean);
-  const top=t?`<span class="topic">${esc(t)}</span>`:"";
+  const top=(t?`<span class="topic">${esc(t)}</span>`:"")+(safeUrl(w.video)?`<button class="play" type="button" data-play="${esc(w.id)}">▶ 영상 보기</button>`:"");
   const m=safeMedia(w.image);
   if(m&&(w.mediaType==="video"||/\.(mp4|webm|mov)$/i.test(m)))return `<div class="thumb"><video src="${esc(m)}" muted loop playsinline controls preload="metadata"></video>${top}</div>`;
   if(m)return `<div class="thumb"><img src="${esc(m)}" alt="${esc(w.title)} 작동 화면" loading="lazy">${top}</div>`;
@@ -636,6 +713,7 @@ function cardHtml(w){
     </div>
     <div class="actions">
       ${url?`<a class="btn primary" href="${esc(url)}" target="_blank" rel="noopener">바로가기 ↗</a>`:""}
+      ${safeUrl(w.video)?`<button class="btn" type="button" data-play="${esc(w.id)}">▶ 영상</button>`:""}
       ${w.src==="api"?`<button class="btn like" type="button" data-like="${esc(w.id)}" aria-pressed="${!!liked()[w.id]}">${liked()[w.id]?"♥":"♡"} 좋아요 <span class="n">${Number(w.likes)||0}</span></button>`:safeUrl(w.issue)?`<a class="btn" href="${esc(w.issue)}" target="_blank" rel="noopener">♡ 응원하러 가기</a>`:""}
     </div>
   </article>`;
@@ -666,6 +744,9 @@ async function boot(){
   state.works=[...local,...remote];
   renderAll();
 }
+
+/* 영상 보기 */
+$("#grid").addEventListener("click",e=>{const b=e.target.closest("[data-play]");if(!b)return;const w=state.works.find(x=>String(x.id)===b.dataset.play);if(w)openVideo(w)});
 
 /* 좋아요 (접수 서버 작품) */
 function liked(){try{return JSON.parse(lsGet("pyo-liked")||"{}")}catch(e){return {}}}
@@ -699,7 +780,21 @@ $("#f-media").addEventListener("change",e=>{
   if(!picked.type.startsWith("image/")){msg("사진 파일(PNG, JPG)을 골라 주세요.","err");picked=null;e.target.value="";return}
   pv.innerHTML=`<img src="${URL.createObjectURL(picked)}" alt="미리보기">`;
 });
-function msg(t,c){const m=$("#f-msg");m.textContent=t;m.className="msg "+(c||"")}
+function msg(t,c,id){const m=$(id||"#f-msg");m.textContent=t;m.className="msg "+(c||"")}
+const MAX_VIDEO=20*1024*1024;
+const vids={f:null,v:null};
+for(const k of ["f","v"]){
+  $("#"+k+"-video").addEventListener("change",e=>{
+    const f=e.target.files[0]||null;vids[k]=null;$("#"+k+"-vprev").innerHTML="";
+    if(!f)return;
+    if(!/^video\/(mp4|quicktime|webm)$/.test(f.type)){msg("영상은 MP4, MOV, WEBM 파일로 골라 주세요.","err","#"+k+"-msg");e.target.value="";return}
+    if(f.size>MAX_VIDEO){msg(`영상이 ${(f.size/1048576).toFixed(1)}MB예요. 20MB 이하로 줄이거나 유튜브 링크를 넣어 주세요.`,"err","#"+k+"-msg");e.target.value="";return}
+    vids[k]=f;msg("","","#"+k+"-msg");
+    $("#"+k+"-vprev").innerHTML=`<video src="${URL.createObjectURL(f)}" muted playsinline></video>`;
+  });
+}
+function readVideo(f){return new Promise((ok,no)=>{const r=new FileReader();r.onload=()=>ok({type:f.type,data:String(r.result).split(",")[1]});r.onerror=()=>no(new Error("vid"));r.readAsDataURL(f)})}
+function videoErr(k){const u=$("#"+k+"-vurl").value.trim();return u&&!safeUrl(u)?"영상 링크는 https:// 로 시작해야 해요.":""}
 function shrink(file){
   return new Promise((ok,no)=>{
     const img=new Image();img.onload=()=>{
@@ -723,21 +818,56 @@ $("#form").addEventListener("submit",async e=>{
   if(!picked)return msg("작동 화면 사진을 골라 주세요.","err");
   if(d.url&&!safeUrl(d.url))return msg("작품 주소는 https:// 로 시작해야 해요.","err");
   if(!d.desc)return msg("작품 설명을 적어 주세요.","err");
-  const btn=$("#f-submit");btn.disabled=true;msg("부이가 작품을 바다로 보내는 중이에요…");
+  if(videoErr("f"))return msg(videoErr("f"),"err");
+  d.videoUrl=$("#f-vurl").value.trim();
+  const btn=$("#f-submit");btn.disabled=true;msg(vids.f?"영상까지 보내는 중이라 조금 걸려요. 창을 닫지 말고 기다려 주세요…":"부이가 작품을 바다로 보내는 중이에요…");
   try{
     d.image=await shrink(picked);
+    if(vids.f)d.video=await readVideo(vids.f);
     const r=await fetch(API,{method:"POST",body:JSON.stringify(d)});
     const res=await r.json();
     if(!res.ok)throw new Error(res.error||"");
     lsSet("pyo-student",d.student);
-    $("#form").reset();$("#f-student").value=d.student;picked=null;$("#f-prev").innerHTML="";extraParts.clear();renderParts([]);
+    $("#form").reset();$("#f-student").value=d.student;picked=null;$("#f-prev").innerHTML="";vids.f=null;$("#f-vprev").innerHTML="";extraParts.clear();renderParts([]);
     msg("갤러리에 올라갔어요! 🌊 갤러리 탭에서 확인해 보세요.","ok");boot();
   }catch(err){
-    msg(err&&err.message&&err.message!=="img"?err.message:"보내지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.","err");
+    msg(err&&err.message&&err.message!=="img"&&err.message!=="vid"?err.message:"보내지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.","err");
   }
   btn.disabled=false;
 });
-boot();
+
+/* 이미 낸 작품에 영상 붙이기 */
+function normStudent(v){return String(v||"").trim().replace(/\s+/g," ").replace(/^(\d{4})(?=\S)/,"$1 ")}
+function fillMyWorks(){
+  const st=normStudent($("#v-student").value);const sel=$("#v-work");
+  const mine=state.works.filter(w=>w.src==="api"&&normStudent(w.student)===st);
+  if(!/^\d{4} \S{2,}/.test(st)){sel.innerHTML='<option value="">학번 이름을 먼저 적어 주세요</option>';return}
+  sel.innerHTML=mine.length?mine.map(w=>`<option value="${esc(w.id)}">${esc(w.title)}${safeUrl(w.video)?" (영상 있음)":""}</option>`).join(""):'<option value="">이 학번 이름으로 낸 작품이 없어요</option>';
+}
+$("#v-student").addEventListener("input",fillMyWorks);
+$("#v-student").value=lsGet("pyo-student")||"";
+if(!API)$("#v-submit").disabled=true;
+$("#vform").addEventListener("submit",async e=>{
+  e.preventDefault();const M="#v-msg";
+  if(!API)return msg("지금은 접수 준비 중이에요.","err",M);
+  const student=normStudent($("#v-student").value),id=$("#v-work").value,videoUrl=$("#v-vurl").value.trim();
+  if(!/^\d{4} \S{2,}/.test(student))return msg("학번 네 자리와 이름을 함께 적어 주세요.","err",M);
+  if(!id)return msg("영상을 붙일 작품을 골라 주세요.","err",M);
+  if(!vids.v&&!videoUrl)return msg("영상 파일을 고르거나 영상 링크를 넣어 주세요.","err",M);
+  if(videoErr("v"))return msg(videoErr("v"),"err",M);
+  const btn=$("#v-submit");btn.disabled=true;msg(vids.v?"영상을 보내는 중이라 조금 걸려요. 창을 닫지 말고 기다려 주세요…":"보내는 중이에요…","",M);
+  try{
+    const d={action:"addVideo",website:$("#f-website").value,id,student,videoUrl};
+    if(vids.v)d.video=await readVideo(vids.v);
+    const r=await fetch(API,{method:"POST",body:JSON.stringify(d)});const res=await r.json();
+    if(!res.ok)throw new Error(res.error||"");
+    lsSet("pyo-student",student);vids.v=null;$("#v-vprev").innerHTML="";$("#v-video").value="";$("#v-vurl").value="";
+    msg("영상을 붙였어요! 🎬 갤러리에서 ▶ 영상 보기를 눌러 확인해 보세요.","ok",M);
+    await boot();$("#v-student").value=student;fillMyWorks();
+  }catch(err){msg(err&&err.message&&err.message!=="vid"?err.message:"보내지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.","err",M)}
+  btn.disabled=false;
+});
+boot().then(fillMyWorks);
 </script>
 </body>
 </html>
