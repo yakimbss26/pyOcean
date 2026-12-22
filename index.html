@@ -274,6 +274,9 @@ dialog#player::backdrop{background:rgba(15,36,51,.6)}
 .player-head{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 16px}
 .player-head b{font-family:var(--display);font-weight:400;font-size:19px}
 .player-body{aspect-ratio:16/9;background:#000}
+.player-alt{margin:0;padding:8px 16px 12px;font-size:13.5px;color:var(--muted)}
+.player-alt:empty{display:none}
+.player-alt a{color:var(--accent-deep)}
 .player-body iframe,.player-body video{width:100%;height:100%;border:0;display:block}
 </style>
 </head>
@@ -614,6 +617,7 @@ dialog#player::backdrop{background:rgba(15,36,51,.6)}
 <dialog id="player" aria-label="작품 영상">
   <div class="player-head"><b id="player-title"></b><button class="btn" type="button" id="player-close">닫기 ✕</button></div>
   <div class="player-body" id="player-body"></div>
+  <p class="player-alt" id="player-alt"></p>
 </dialog>
 
 <footer><div class="wrap"><svg class="bui" aria-hidden="true"><use href="#bui"/></svg><span>2026학년도 부산과학고등학교 해양생태탐구 동아리(파이오션) · ESP32 활용 특강 · 지도교사 김영아</span></div></footer>
@@ -681,11 +685,15 @@ function embedOf(u){
   const g=String(u).match(/drive\.google\.com\/file\/d\/([\w-]+)/);if(g)return "https://drive.google.com/file/d/"+g[1]+"/preview";
   return "";
 }
+const IS_EDGE=/\bEdg\//.test(navigator.userAgent);
+function driveView(u){const g=String(u||"").match(/drive\.google\.com\/file\/d\/([\w-]+)/);return g?"https://drive.google.com/file/d/"+g[1]+"/view":""}
 function openVideo(w){
-  const src=embedOf(w.video);
-  if(!src){window.open(w.video,"_blank","noopener");return}
+  const src=embedOf(w.video),dv=driveView(w.video);
+  // 엣지는 추적 방지 때문에 갤러리 안에 넣은 드라이브 영상이 재생되지 않으므로 새 탭에서 연다
+  if(!src||(dv&&IS_EDGE)){window.open(dv||w.video,"_blank","noopener");return}
   $("#player-title").textContent=w.title||"작품 영상";
   $("#player-body").innerHTML=`<iframe src="${esc(src)}" allow="autoplay; encrypted-media; picture-in-picture; fullscreen" allowfullscreen title="${esc(w.title)} 영상"></iframe>`;
+  $("#player-alt").innerHTML=dv?`영상이 재생되지 않으면 <a href="${esc(dv)}" target="_blank" rel="noopener">새 창에서 보기 ↗</a>`:"";
   const d=$("#player");if(d.showModal)d.showModal();else d.setAttribute("open","");
 }
 function closeVideo(){$("#player-body").innerHTML="";const d=$("#player");if(d.close)d.close();else d.removeAttribute("open")}
